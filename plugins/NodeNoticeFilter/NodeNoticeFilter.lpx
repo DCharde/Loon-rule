@@ -1,8 +1,12 @@
 #!name=节点去提示
-#!desc=本机处理节点订阅，移除已识别的公告、推广和分隔行。保留真实线路及下次重置提示。无网络请求。
+#!desc=自动清理常见提示。多个关键词用逗号或顿号分隔，保留优先。保存后更新订阅。
 #!type=parser
 #!loon_version=3.5.0(969)
 #!date=2026-12-27
 
+[Argument]
+hide = input,"",type=string,tag=过滤关键词,desc=例如「客服、优惠、推广」。命中任意一个词就隐藏，留空仅清理常见提示。
+keep = input,"",type=string,tag=保留关键词,desc=例如「香港、游戏」。命中任一词就保留，重置提醒始终保留。
+
 [Script]
-generic script-path=https://raw.githubusercontent.com/DCharde/Loon-rule/d7a7c9446b1f037ca43c1fe10a603865da7c8886/plugins/NodeNoticeFilter/NodeNoticeFilter.js,tag=节点去提示,timeout=10,enable=true
+generic script-path=https://raw.githubusercontent.com/DCharde/Loon-rule/d499048a2669a0b98ffef1700fe1f8dd4ac88b6b/plugins/NodeNoticeFilter/NodeNoticeFilter.js,tag=节点去提示,timeout=10,enable=true,argument=[{hide},{keep}]
