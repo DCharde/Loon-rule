@@ -1,12 +1,23 @@
 #!name=节点去提示
-#!desc=自动清理常见提示。多个关键词用逗号或顿号分隔，保留优先。保存后更新订阅。
+#!desc=按节点名称过滤。组合规则支持与、或、非及括号。保留优先。词表用顿号分隔，保存后更新订阅。
+#!homepage=https://github.com/DCharde/Loon-rule/tree/main/plugins/NodeNoticeFilter
 #!type=parser
 #!loon_version=3.5.0(969)
 #!date=2026-12-27
 
 [Argument]
-hide = input,"",type=string,tag=过滤关键词,desc=例如「客服、优惠、推广」。命中任意一个词就隐藏，留空仅清理常见提示。
-keep = input,"",type=string,tag=保留关键词,desc=例如「香港、游戏」。命中任一词就保留，重置提醒始终保留。
+rules = input,"",type=string,tag=组合过滤规则,desc=例如 官网且www；（广告或推广）且非游戏。用分号分隔多条，命中一条就隐藏。
+hide = input,"",type=string,tag=过滤关键词,desc=含任一词即隐藏。多个词用顿号或逗号分隔，例如 客服、优惠。
+keep = input,"",type=string,tag=保留关键词,desc=含任一词就保留，优先于所有过滤条件。
+resets = input,"重置、重设、重設、reset",type=string,tag=重置提醒词,desc=优先保留重置提醒。英文 reset 按完整单词匹配。
+links = input,"官网、备用",type=string,tag=网址标签,desc=标签后接冒号和下列网址前缀时隐藏。按需移除与组合规则重复的词。
+schemes = input,"https://、http://、www.",type=string,tag=网址前缀,desc=与网址标签配合使用。
+labels = input,"防失联、剩余流量、套餐到期、TG频道、TG讨论组",type=string,tag=冒号提示词,desc=名称以其中一个词加中英文冒号开头时隐藏。
+messages = input,"定期去下方地址重新订阅、定期去下方地址重新丁阅、不显示节点换客户端看官网、不显示节点换客户端.看官网、不显示节点换客户端。看官网",type=string,tag=整句公告,desc=仅隐藏与列表中任意一句相同的公告。
+promo = input,"推荐最高返利",type=string,tag=返利提示词,desc=以任一词开头且以百分号结尾时隐藏。
+titles = input,"二倍计费、正常计费区、IPv6(、IPv6（",type=string,tag=分区标题词,desc=仅隐藏两端有👇且正文以这些词开头的标题。
+bars = input,"-_＝─━—·",type=string,tag=分隔线符号,desc=同一行全是这些符号且至少五个时隐藏。全角＝也匹配半角等号。
+icons = input,"🛩✈🦄📢📣🔔⏳📊",type=string,tag=提示前缀图标,desc=检查网址、冒号提示、整句公告和返利时跳过这些开头图标。
 
 [Script]
-generic script-path=https://raw.githubusercontent.com/DCharde/Loon-rule/d499048a2669a0b98ffef1700fe1f8dd4ac88b6b/plugins/NodeNoticeFilter/NodeNoticeFilter.js,tag=节点去提示,timeout=10,enable=true,argument=[{hide},{keep}]
+generic script-path=https://raw.githubusercontent.com/DCharde/Loon-rule/cc9adcd31c3453dbd7d8b40700008c5376b59a6e/plugins/NodeNoticeFilter/NodeNoticeFilter.js,tag=节点去提示,timeout=10,enable=true,argument=[{rules},{hide},{keep},{resets},{links},{schemes},{labels},{messages},{promo},{titles},{bars},{icons}]
