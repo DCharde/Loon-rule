@@ -1,0 +1,8 @@
+#!name=节点去提示
+#!desc=本机处理节点订阅，移除已识别的公告、推广和分隔行。保留真实线路及下次重置提示。无网络请求。
+#!type=parser
+#!loon_version=3.5.0(969)
+#!date=2026-12-27
+
+[Script]
+generic script-path=https://raw.githubusercontent.com/DCharde/Loon-rule/d7a7c9446b1f037ca43c1fe10a603865da7c8886/plugins/NodeNoticeFilter/NodeNoticeFilter.js,tag=节点去提示,timeout=10,enable=true
