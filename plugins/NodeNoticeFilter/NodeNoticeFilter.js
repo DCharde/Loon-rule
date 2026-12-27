@@ -42,7 +42,7 @@
     return m ? m[1].trim() : "";
   }
 
-  // 只匹配节点名称。输入框中的符号也按普通文字处理。
+  // 只匹配节点名称。关键词列表中的符号按普通文字处理。
   function normalize(text) {
     var invisible = "\u200B\u200C\u200D\uFE0E\uFE0F\uFEFF";
     return Array.from(text).filter(function (ch) {
@@ -62,53 +62,131 @@
     return list.some(function (word) { return name.includes(word); });
   }
 
-  function isReset(name) {
-    if (contains(name, ["重置", "重设", "重設"])) return true;
-    var letters = "abcdefghijklmnopqrstuvwxyz0123456789_";
-    var i = name.indexOf("reset");
-    while (i >= 0) {
-      if ((i === 0 || !letters.includes(name[i - 1])) &&
-          (i + 5 === name.length || !letters.includes(name[i + 5]))) return true;
-      i = name.indexOf("reset", i + 5);
+  // 每一条规则只编译一次。所有词都按字面查找，不执行输入内容。
+  // 非优先于与，与优先于或。分号或换行相当于另加一条规则。
+  function compileRule(input) {
+    var s = normalize(input), pos = 0;
+    var quotes = { '"': '"', "'": "'", "“": "”", "‘": "’", "「": "」", "『": "』" };
+    function space() { while (pos < s.length && !s[pos].trim()) pos++; }
+    function take(token) {
+      space();
+      if (!s.startsWith(token, pos)) return false;
+      pos += token.length;
+      return true;
     }
-    return false;
+    function invalid() { throw new Error("规则不完整"); }
+    function atom(depth) {
+      if (depth > 48) invalid();
+      if (take("不包含") || take("不含") || take("非")) {
+        var not = atom(depth + 1);
+        return function (name) { return !not(name); };
+      }
+      if (take("(") || take("（")) {
+        var inner = either(depth + 1);
+        if (!take(")") && !take("）")) invalid();
+        return inner;
+      }
+      if (!take("包含")) take("含");
+      space();
+      var start = pos, end, term, closer = quotes[s[pos]];
+      if (closer) {
+        start = ++pos;
+        end = s.indexOf(closer, start);
+        if (end < 0) invalid();
+        term = s.slice(start, end).trim();
+        pos = end + 1;
+      } else {
+        while (pos < s.length && !"与且或非()（）「」『』“”‘’\"'".includes(s[pos]) &&
+               !s.startsWith("并且", pos) && !s.startsWith("不含", pos) &&
+               !s.startsWith("不包含", pos)) pos++;
+        term = s.slice(start, pos).trim();
+      }
+      if (!term) invalid();
+      return function (name) { return name.includes(term); };
+    }
+    function both(depth) {
+      var tests = [atom(depth)];
+      while (take("并且") || take("且") || take("与")) tests.push(atom(depth));
+      if (tests.length === 1) return tests[0];
+      return function (name) { return tests.every(function (test) { return test(name); }); };
+    }
+    function either(depth) {
+      var tests = [both(depth)];
+      while (take("或者") || take("或")) tests.push(both(depth));
+      if (tests.length === 1) return tests[0];
+      return function (name) { return tests.some(function (test) { return test(name); }); };
+    }
+    var result = either(0);
+    space();
+    if (pos !== s.length) invalid();
+    return result;
   }
 
-  function isNotice(name) {
-    // 分隔线、带指示符的栏目标题和已知提示。正常线路中的倍率及 IPv6 不受影响。
+  function rulesFrom(text) {
+    var rules = [];
+    if (typeof text === "string") {
+      text.split("；").join("\n").split(";").join("\n").split("\r").join("\n")
+        .split("\n").forEach(function (line) {
+          if (!line.trim()) return;
+          try { rules.push(compileRule(line)); }
+          catch (_) { /* 忽略不完整的一条，其余规则照常生效。 */ }
+        });
+    }
+    return rules;
+  }
+
+  // 词表的默认值全部在插件 [Argument] 中，便于在 Loon 里修改。
+  function settings(options) {
+    function raw(key) { return typeof options[key] === "string" ? options[key] : ""; }
+    var data = { rules: rulesFrom(raw("rules")), icons: normalize(raw("icons")), bars: raw("bars").split("＝").join("＝=") };
+    ["hide", "keep", "links", "schemes", "resets", "labels", "messages", "promo", "titles"].forEach(function (key) {
+      data[key] = words(raw(key));
+    });
+    return data;
+  }
+
+  function resetMatch(name, list) {
+    return list.some(function (word) {
+      if (word !== "reset") return name.includes(word);
+      var letters = "abcdefghijklmnopqrstuvwxyz0123456789_";
+      for (var i = name.indexOf(word); i !== -1; i = name.indexOf(word, i + word.length)) {
+        if ((i === 0 || !letters.includes(name[i - 1])) &&
+            (i + word.length === name.length || !letters.includes(name[i + word.length]))) return true;
+      }
+      return false;
+    });
+  }
+
+  function starts(text, list) {
+    return list.some(function (term) { return text.startsWith(term); });
+  }
+
+  function isNotice(name, cfg) {
     var chars = Array.from(name);
-    if (chars.length >= 5 && chars.every(function (ch) {
-      return "-_=─━—·".includes(ch);
-    })) return true;
+    if (chars.length >= 5 && chars.every(function (ch) { return cfg.bars.includes(ch); })) return true;
     if (name.startsWith("👇") && name.endsWith("👇")) {
       var start = 0;
       while (chars[start] === "👇") start++;
       var title = chars.slice(start).join("").trim();
-      if (title.startsWith("二倍计费") || title.startsWith("正常计费区")) return true;
-      if (title.startsWith("ipv6")) {
-        var tail = title.slice(4).trim();
-        if (tail.startsWith("(") || tail.startsWith("（")) return true;
-      }
+      var compact = title.split(" ").join("").split("　").join("");
+      if (starts(title, cfg.titles) || starts(compact, cfg.titles)) return true;
     }
     var i = 0;
-    while (i < chars.length && (!chars[i].trim() || "🛩✈🦄📢📣🔔⏳📊".includes(chars[i]))) i++;
+    while (i < chars.length && (!chars[i].trim() || cfg.icons.includes(chars[i]))) i++;
     var text = chars.slice(i).join("");
-    if (["定期去下方地址重新订阅", "定期去下方地址重新丁阅", "不显示节点换客户端看官网",
-         "不显示节点换客户端.看官网", "不显示节点换客户端。看官网"].includes(text)) return true;
-    if (text.startsWith("推荐最高返利") && (text.endsWith("%") || text.endsWith("％"))) return true;
+    if (cfg.messages.includes(text)) return true;
+    if (starts(text, cfg.promo) && (text.endsWith("%") || text.endsWith("％"))) return true;
     var parts = text.replace("：", ":");
     var pos = parts.indexOf(":");
     if (pos < 0) return false;
     var label = parts.slice(0, pos).trim();
-    if (["防失联", "剩余流量", "套餐到期", "tg频道", "tg讨论组"].includes(label)) return true;
-    var value = parts.slice(pos + 1).trim();
-    return (label === "官网" || label === "备用") &&
-      (value.startsWith("https://") || value.startsWith("http://") || value.startsWith("www."));
+    return cfg.labels.includes(label) ||
+      (cfg.links.includes(label) && starts(parts.slice(pos + 1).trim(), cfg.schemes));
   }
 
   function clean(source) {
     var options = typeof $argument === "object" && $argument ? $argument : {};
-    var hide = words(options.hide), keep = words(options.keep);
+    var cfg = settings(options);
     var plain = source.replace(/^\uFEFF/, "");
     if (/^[A-Za-z0-9+/_=\s-]+$/.test(plain) && plain.length > 60) {
       plain = decodeBase64(plain);
@@ -122,18 +200,18 @@
       var header = line.trim().match(/^\[([^\]]+)\]$/);
       if (header) section = header[1].trim().toLowerCase();
       var name = header || (section && section !== "proxy") ? "" : normalize(getName(line));
-      var reset = name && isReset(name);
-      var protect = !name || reset || contains(name, keep);
-      var notice = name && !reset && isNotice(name);
+      var reset = name && resetMatch(name, cfg.resets);
+      var protect = !name || reset || contains(name, cfg.keep);
+      var notice = name && !reset && isNotice(name, cfg);
       if (!protect && notice) return;
       base.push(line);
       var route = name && !reset && !notice;
       if (route) routes++;
-      if (!protect && contains(name, hide)) return;
+      if (!protect && (contains(name, cfg.hide) || cfg.rules.some(function (test) { return test(name); }))) return;
       if (route) remaining++;
       filtered.push(line);
     });
-    // 过滤词覆盖全部线路时，回退到仅清理常见提示的结果。
+    // 自定义条件覆盖全部线路时，回退到仅清理常见提示的结果。
     if (!routes) return source;
     var result = remaining ? filtered : base;
     return result.length === lines.length ? source : result.join(newline);
